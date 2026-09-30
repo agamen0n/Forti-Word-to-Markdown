@@ -1,5 +1,4 @@
-# Forti-Word-to-Markdown
-Small windows app that convert popular documents files to markdown.
+# Document to Markdown Converter
 
 A Python GUI application that converts multiple document formats into clean Markdown (`.md`) files. Designed with a modern user interface (Catppuccin Mocha theme) and built to handle batch conversions effortlessly.
 
@@ -24,16 +23,23 @@ A Python GUI application that converts multiple document formats into clean Mark
 ## 🚀 How to Run
 
 1. Make sure you have **Python 3.14+** installed.
-2. Run the executable file:
-   word_to_markdown1.2.1.exe
+2. Run the script from the terminal:
+   ```bash
+   python word_to_markdown.py
+   ```
+*(Alternatively, you can rename the file to `word_to_markdown.pyw` on Windows to run it without the background terminal window, or compile it to an executable using PyInstaller).*
 
 ## 📦 Dependencies
 If you prefer to install dependencies manually beforehand, run:
 ```bash
-pip install mammoth markdownify pdfplumber odfpy striprtf
+pip install mammoth markdownify pdfplumber odfpy striprtf beautifulsoup4
 ```
 
 ## 📝 Changelog
+
+### [1.2.2]
+- **Improvement:** Base64 image removal now happens directly in the HTML (via **BeautifulSoup**) before `markdownify` processes it, ensuring images are stripped regardless of library version. The post-processing regex is kept as a second line of defense.
+- `beautifulsoup4` added as a required dependency.
 
 ### [1.2.1]
 - **Fix:** Removed base64 image extraction from Word (`.docx`) conversions to prevent the creation of unmanageably large markdown files. Ensures consistency with other format converters which also extract text only.
