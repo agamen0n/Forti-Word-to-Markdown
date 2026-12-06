@@ -6,6 +6,76 @@ Este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/) �
 
 ---
 
+## [1.6.1] — 2026-12-04
+
+### Corrigido
+- **A CLI derrubava o `.exe` com `UnicodeEncodeError`.** No binário compilado com `--windowed` o `stdout` não é um console UTF-8 — no Windows sai como cp1252 — e o `print("✅ arquivo → destino")` estourava `'charmap' codec can't encode character '\u2705'` **depois** de o arquivo já ter sido gravado: a conversão acontecia, mas aparecia a janela “Unhandled exception in script” e o código de saída virava 1. A saída da linha de comando passou a ser ASCII (`OK arquivo -> destino`, `ERRO arquivo: motivo`), com `reconfigure(encoding="utf-8", errors="replace")` e queda para ASCII quando o code page não aceita o texto; sem `stdout` (executável sem console) nada é escrito e a conversão continua normalmente.
+- A mesma proteção foi aplicada ao `jats_converter.py`.
+- Versão **1.6.1** em `jats_converter.py`, que é a fonte única do número mostrado pelo aplicativo, pelo `--version` e pelo `conversion-tool` do XML.
+
+### Verificado
+- `PYTHONIOENCODING=cp1252 python word_to_markdown.py -t jats -o <pasta> 1120.docx` → `OK 1120.docx -> …\1120.xml`, saída `0` e arquivo criado; erro proposital (`nao_existe.docx`) → motivo no `stderr` e saída `1`; `--version` e `--list-formats` também em cp1252.
+- `dist/word_to_markdown1.6.1.exe` — **56,9 MB** (56.857.994 bytes) e `dist/word_to_markdown1.6.1_onedir/` — **105,2 MB** (105.165.388 bytes, 1.039 arquivos, `word_to_markdown1.6.1_onedir.rar` com **49,0 MB** / 48.990.814 bytes): os dois convertem pela CLI e saem com `0`.
+
+---
+
+## [1.6.0] — 2026-12-04
+
+### Adicionado
+- **Linha de comando.** `python word_to_markdown.py` sem argumentos continua abrindo a interface; com arquivos, converte e sai. Opções: `-t/--to md|jats`, `-o/--out`, `--no-ocr`, `--no-overwrite`, `--date AAAA-MM-DD`, `--list-formats`, `-q/--quiet`, `--version`. O diretório de destino é criado quando não existe. Códigos de saída: `0` sucesso, `1` alguma falha (mensagem por arquivo no `stderr`), `2` erro de linha de comando (do `argparse`). O módulo `jats_converter.py` ganhou a mesma CLI, restrita ao JATS.
+- **Arrastar e soltar** na janela (`tkinterdnd2`, dependência opcional: sem ela a interface abre normalmente, sem o recurso), aceitando os mesmos formatos do diálogo e ignorando arquivos inválidos sem duplicar entradas.
+- **“Não sobrescrever arquivos existentes”** na interface: com a caixa marcada, o destino que já existe vira `nome (1).md` / `nome (1).xml` em vez de ser substituído. Vale também para a CLI (`--no-overwrite`) e para as funções públicas (`overwrite=False`).
+- **Fila persistente:** arquivos selecionados, destino, formato e a opção de sobrescrever são gravados em `%APPDATA%\WordToMarkdown\estado.json` ao fechar a janela e restaurados na abertura seguinte (só os arquivos que ainda existem).
+- **Caixa “Sobre”** com a versão do aplicativo e do motor, o estado do OCR, o estado do arrastar e soltar e a lista de formatos de entrada.
+- **`.ods` e `.odp` com conversores próprios.** Planilha vira uma tabela Markdown por folha (e `table-wrap` no JATS); apresentação vira título e texto por slide. Antes, os dois reutilizavam o caminho do `.odt` e quebravam com `AttributeError: 'OpenDocument' object has no attribute 'text'`.
+- **`.doc` antigo:** quando o LibreOffice está instalado, é usado em modo `headless` (`soffice --convert-to docx`); sem ele, o arquivo é recusado com uma explicação em português, em vez de estourar `BadZipFile: File is not a zip file` (o `mammoth` só lê `.docx`).
+
+### Alterado
+- **Um único motor.** As ~69 definições duplicadas saíram do aplicativo, que agora importa tudo de `jats_converter.py` — a paridade entre os dois deixou de depender de disciplina e passa a ser estrutural. `word_to_markdown.py` caiu de 2.012 para ~1.100 linhas.
+- **Data de conversão determinística.** `convert_to_jats(..., conversion_date=...)` grava a data recebida no `conversion-date`; sem ela, vale `SOURCE_DATE_EPOCH` e, por último, o dia atual. Duas execuções com a mesma data produzem XML idêntico byte a byte.
+- **PDF com tabela e com colunas.** Tabelas delimitadas por linhas viram tabela Markdown (`| a | b |`) e `table-wrap` no JATS, sem duplicar o texto das células; páginas em duas colunas são lidas coluna por coluna, em vez de intercalar as linhas. Páginas sem tabela nem coluna continuam pelo caminho antigo, para a saída não mudar.
+- **Listas numeradas** em texto puro (PDF, OCR, `.txt` disfarçado) só são tratadas como lista com dois ou mais itens consecutivos que não pareçam títulos.
+- **RTF** passou a respeitar o `\ansicpg` do cabeçalho (cp1252, UTF-8 e afins) em vez de sempre ler como latin-1.
+
+### Corrigido
+- **Saída vazia nunca é gravada.** A escrita do Markdown passa por uma única função que recusa texto vazio, apaga o arquivo se ele sair com 0 byte e traduz `OSError` em `FileAccessError`. O JATS já tinha a mesma guarda; agora as duas saídas se comportam igual.
+- **Erro de destino enganoso.** Um diretório de destino inexistente dizia “feche o programa que mantém o arquivo aberto e verifique as permissões”; agora a mensagem aponta o diretório que falta, e a mensagem de permissão ficou restrita ao caso real (`PermissionError`).
+
+### Verificado
+- `1120.docx` → **71.330 B**, byte a byte igual à referência, nas duas saídas.
+- `Decreto nº 12.651-2025.pdf` (11 páginas, só imagem) via OCR: **33.056 B** de Markdown e **36.819 B** de XML em ~9 s, XML bem formado com 19 `sec`; aplicativo e módulo produzem o mesmo arquivo.
+- Fixtures geradas para esta versão: `.ods` com três linhas → tabela Markdown e um `table-wrap`; `.odp` com dois slides → títulos `##`; `.ods` sem células → `EmptyOutputError` e nenhum arquivo; `.doc` antigo → recusa explicada; PDF sintético com tabela → pipe table com o texto de fora preservado e sem célula duplicada; PDF em duas colunas → todas as linhas da esquerda antes das da direita; RTF cp1252 e RTF com `\ansicpg65001` → acentos corretos; `--date` repetido → bytes iguais; `SOURCE_DATE_EPOCH` respeitado.
+- GUI real (`mainloop`): arrastar e soltar registrado, drop com caminho inválido ignorado, conversão pela thread, “não sobrescrever” gerando `1120 (1).md`, sobrescrever mantendo um arquivo, estado restaurado ao reabrir (fila, destino, formato e caixa).
+- CLI: conversão com `-o` em diretório inexistente (criado), `--no-overwrite` com sufixo, arquivo inexistente com código de saída `1`, `--list-formats` e `--version`.
+
+### Limitações
+- O arrastar e soltar depende de `tkinterdnd2`; em instalações sem o pacote a interface funciona, mas sem o recurso (a caixa “Sobre” informa o estado).
+- O `.doc` antigo continua dependendo do LibreOffice; sem ele não há conversão, só a recusa explicada.
+- A fila persistente guarda caminhos absolutos: arquivos movidos ou apagados somem da fila na abertura seguinte.
+
+---
+
+## [1.5.0] — 2026-11-14
+
+### Adicionado
+- **OCR automático para PDFs digitalizados.** Quando o PDF não tem camada de texto, cada página é renderizada a ~200 dpi (`pypdfium2`, que já vem com o `pdfplumber`) e lida pelo motor **nativo do Windows** (`Windows.Media.Ocr`) — nada para instalar e nada acrescentado ao executável, ao contrário de empacotar o Tesseract ou um modelo ONNX. Tenta `pt-BR`, depois `en-US`, depois o idioma do perfil do usuário.
+- Os parágrafos são reconstruídos a partir do espaçamento vertical das linhas reconhecidas; as páginas continuam separadas por `---` no Markdown, como nos PDFs com texto.
+- Vale para as duas saídas e para o módulo independente: a paridade byte a byte entre aplicativo e `jats_converter.py` continua valendo também em PDF digitalizado.
+
+### Alterado
+- Um PDF sem camada de texto **não é mais recusado de imediato**: passa pelo OCR. A recusa com a mensagem do OCRmyPDF ficou restrita aos casos em que o OCR não pode ser aplicado (motor ausente, falha do script ou nenhum texto reconhecido) — e nesse caso, como antes, nenhum arquivo é criado.
+
+### Verificado
+- `Decreto nº 12.651-2025.pdf` (11 páginas, só imagem, sem `/Font`): **33.056 B** de Markdown em **11,8 s** e **36.895 B** de XML JATS em **12,2 s**, com 21 `sec`, 221 `p` e XML bem formado; a saída do aplicativo e a do módulo são **idênticas byte a byte**.
+- PDF com camada de texto continua pelo caminho antigo (sem OCR), e `1120.docx` segue byte a byte idêntico (71.330 B).
+- O OCR foi testado primeiro numa página isolada, conferindo o texto reconhecido, antes de entrar no fluxo.
+
+### Limitações
+- A qualidade depende da digitalização; o texto reconhecido mantém o cabeçalho/rodapé que a própria imagem traz (por exemplo o carimbo de impressão `14/11/2026, 15:55`), e por isso o `article-title` do JATS pode sair com esse conteúdo no topo.
+- Disponível apenas no Windows (o motor é `Windows.Media.Ocr`).
+
+---
+
 ## [1.4.2] — 2026-11-14
 
 ### Corrigido

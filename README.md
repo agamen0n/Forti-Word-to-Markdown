@@ -11,7 +11,10 @@ A Python GUI application that converts multiple document formats into clean **Ma
   - PDF (`.pdf`)
   - OpenDocument (`.odt`, `.ods`, `.odp`)
   - Rich Text Format (`.rtf`)
-- **Modern GUI:** Clean, dark-mode graphical user interface built with `CustomTkinter`.
+- **Scanned PDFs (OCR):** PDFs without a text layer are read with the OCR engine built into Windows — no extra installation, nothing added to the executable.
+- **Modern GUI:** Clean, dark-mode graphical user interface built with `CustomTkinter`, with **drag and drop**, a **"don't overwrite existing files"** switch, and a queue that survives closing the window (files, destination, format and the overwrite setting come back on the next run).
+- **Command line:** when you pass files, the same script converts from the terminal and exits — for scripts and batch jobs.
+- **Never an empty file:** if a document yields no text (or the destination cannot be written), the file is refused with an explanation and **nothing is created** — in both outputs.
 - **Auto Dependency Management:** Automatically installs missing Python packages on the first run.
 - **Custom Output Directory:** Choose to save the generated files in the same directory as the source files or a custom folder.
 
@@ -47,15 +50,27 @@ The generated XML is well-formed and **validates against the official JATS Journ
 - **No figures:** images are ignored, exactly as in the Markdown output.
 - **References stay textual:** each reference becomes a `mixed-citation` holding the original text rather than a structured `element-citation`.
 - **Tables:** header cells are only produced when the source marks a header row; otherwise all rows go into `tbody`.
-- **Heuristics:** Word documents that use direct formatting instead of heading styles rely on paragraph heuristics (a whole paragraph in bold, section numbering, or well-known section names). In PDFs, paragraph breaks are inferred from the vertical spacing between lines, so multi-column layouts may interleave text.
+- **Heuristics:** Word documents that use direct formatting instead of heading styles rely on paragraph heuristics (a whole paragraph in bold, section numbering, or well-known section names). In PDFs, paragraph breaks are inferred from the vertical spacing between lines; two-column pages are detected and read column by column, but layouts with no structural clue (text boxes, overlapping blocks) still fall back to plain reading order.
 - **Article title:** when the first blocks look like section headings (for example `1. Introduction`, `Abstract`), the file name is used as `article-title` instead.
-- **Scanned PDFs:** same behaviour as the Markdown output — a PDF without a text layer is rejected immediately with an OCR hint, and no `.xml` is written for that file.
+- **Scanned PDFs:** same behaviour as the Markdown output — a PDF without a text layer goes through OCR; if the engine is unavailable or the scan yields no text, the file is refused with an OCR hint and no `.xml` is written.
+
+## 🔍 Scanned PDFs (automatic OCR)
+
+When a PDF has no text layer (pages that are only images, or text converted to outlines), each page is rendered at ~200 dpi and read with the **OCR engine built into Windows** (`Windows.Media.Ocr`). There is nothing to install — the engine ships with Windows — and the executable does not grow, because no OCR binary or model is bundled.
+
+- **Language:** tries `pt-BR` first, then `en-US`, then whatever language the Windows profile has.
+- **Speed:** roughly 1 s per page (the 11-page decree takes ~12 s for the whole document).
+- **Layout:** paragraph breaks are rebuilt from the vertical spacing of the recognised lines, and pages stay separated by `---` in Markdown, exactly as in text PDFs.
+- **When OCR cannot run:** if the engine is missing (non-Windows) or the scan yields no text, the file is rejected with the OCR hint and **nothing is written** — never an empty file.
+
+The recognised text keeps whatever the scan itself carries, including the page header/footer (for example a print timestamp), because that is part of the image.
 
 ## ⚠️ Limitations (Markdown)
 
 - **No Image Extraction:** Images present in the original documents are ignored and will **not** be extracted or saved. This is an intentional design choice to prevent the generation of massive Markdown files bloated with inline base64 strings.
-- **Complex Layouts:** Highly complex layouts (e.g., multi-column PDFs, advanced tables) may lose some of their structural formatting when converted to plain text.
-- **Scanned PDFs:** a PDF without a text layer (pages that are only images, or text converted to outlines) cannot be converted and is rejected immediately with a message pointing to OCR (e.g. OCRmyPDF) — nothing is written for that file. This check is structural (it reads the page `/Font` resources), so it costs milliseconds instead of minutes.
+- **Complex Layouts:** PDF tables drawn with ruling lines come out as Markdown tables, and two-column pages are read column by column. Layouts with no structural clue at all (text boxes, overlapping blocks, tables without lines) still fall back to plain reading order.
+- **Legacy `.doc`:** the old binary Word format is converted through LibreOffice (`soffice`) when it is installed; without it the file is refused with an explanation, because the reader used for `.docx` cannot open it.
+- **Scanned PDFs (OCR):** a PDF without a text layer is converted by OCR (see the section above); the result depends on the scan quality. If the Windows OCR engine is unavailable or the scan is too poor to read, the file is rejected with a message pointing to OCRmyPDF and nothing is written for it. The structural check (page `/Font` resources) still decides the path first, in milliseconds.
 - **Styling:** Advanced text stylings (fonts, colors, precise alignments) are stripped in favor of standard semantic Markdown headers and lists.
 
 ## 🚀 How to Run
@@ -69,9 +84,41 @@ The generated XML is well-formed and **validates against the official JATS Journ
 
 *(Alternatively, you can rename the file to `word_to_markdown.pyw` on Windows to run it without the background terminal window).*
 
+### Linha de comando (CLI)
+
+Sem argumentos o script abre a interface; com arquivos, converte e sai:
+
+```bash
+# Markdown na mesma pasta dos originais
+python word_to_markdown.py relatorio.docx
+
+# JATS XML em outra pasta, com data fixa (saída reproduzível)
+python word_to_markdown.py --to jats --out saida --date 2025-06-01 relatorio.docx
+
+# Vários arquivos, sem sobrescrever o que já existe
+python word_to_markdown.py --no-overwrite *.docx *.pdf
+```
+
+| Opção | Efeito |
+| --- | --- |
+| `-t, --to md\|jats` | formato de saída (padrão: `md`) |
+| `-o, --out PASTA` | diretório de destino (criado se não existir) |
+| `--no-ocr` | não aplica OCR em PDF digitalizado |
+| `--no-overwrite` | grava `nome (1).md` quando o destino já existe |
+| `--date AAAA-MM-DD` | data gravada no JATS; sem ela vale `SOURCE_DATE_EPOCH`, depois o dia atual |
+| `--list-formats` | lista as extensões aceitas |
+| `-q, --quiet` | não imprime o progresso |
+| `--version` | mostra a versão |
+
+Códigos de saída: `0` tudo convertido, `1` pelo menos um arquivo falhou (o motivo vai para o `stderr`) e `2` erro de uso. O módulo `jats_converter.py` tem a mesma CLI, restrita ao JATS:
+
+```bash
+python jats_converter.py --out saida --date 2025-06-01 relatorio.docx
+```
+
 ### Executável (Windows)
 
-Os executáveis de distribuição são gerados com **PyInstaller** a partir do mesmo código, sem console e com o ícone `icone.ico`, em duas variantes. Ambas rodam sem Python instalado e trazem todas as dependências embutidas. O título da janela mostra a versão em execução (`Documento → Markdown Converter v1.4.2`), para não haver dúvida sobre qual binário está aberto.
+Os executáveis de distribuição são gerados com **PyInstaller** a partir do mesmo código, sem console e com o ícone `icone.ico`, em duas variantes. Ambas rodam sem Python instalado e trazem todas as dependências embutidas. O título da janela mostra a versão em execução (`Documento → Markdown Converter v1.6.1`), para não haver dúvida sobre qual binário está aberto.
 
 #### onefile — um único arquivo `.exe`
 
@@ -79,10 +126,11 @@ Os executáveis de distribuição são gerados com **PyInstaller** a partir do m
 python -m PyInstaller --noconfirm --clean --onefile --windowed --icon icone.ico \
   --exclude-module scipy --exclude-module numpy \
   --exclude-module psutil --exclude-module yaml \
-  --name word_to_markdown1.4.2 word_to_markdown.py
+  --collect-all tkinterdnd2 \
+  --name word_to_markdown1.6.1 word_to_markdown.py
 ```
 
-Artefato: `dist/word_to_markdown1.4.2.exe` — **55,4 MB** (55.390.742 bytes), um arquivo só, fácil de copiar. A cada abertura ele descompacta o conteúdo no `%TEMP%`, o que custa tempo: nesta máquina, **9,0–19,7 s** até a janela aparecer (3 aberturas medidas).
+Artefato: `dist/word_to_markdown1.6.1.exe` — **56,9 MB** (56.857.994 bytes), um arquivo só, fácil de copiar. A cada abertura ele descompacta o conteúdo no `%TEMP%`, o que custa tempo: com este mesmo empacotamento, **9,0–19,7 s** até a janela aparecer (3 aberturas medidas na 1.5.0). Os ~1,4 MB a mais em relação à 1.5.0 são o `tkinterdnd2` (arrastar e soltar), com os binários `tkdnd` de cada sistema.
 
 #### onedir — pasta com `_internal`
 
@@ -90,14 +138,15 @@ Artefato: `dist/word_to_markdown1.4.2.exe` — **55,4 MB** (55.390.742 bytes), u
 python -m PyInstaller --noconfirm --clean --onedir --windowed --icon icone.ico \
   --exclude-module scipy --exclude-module numpy \
   --exclude-module psutil --exclude-module yaml \
-  --name word_to_markdown1.4.2_onedir word_to_markdown.py
+  --collect-all tkinterdnd2 \
+  --name word_to_markdown1.6.1_onedir word_to_markdown.py
 ```
 
-Artefato: a pasta `dist/word_to_markdown1.4.2_onedir/` — **101,9 MB** (101.898.493 bytes, 907 arquivos), com `word_to_markdown1.4.2_onedir.exe` e a subpasta `_internal`. É distribuída comprimida como `dist/word_to_markdown1.4.2_onedir.rar` (**47,6 MB** / 47.555.579 bytes): extraia e execute o `.exe` **de dentro da pasta**, sem separá-lo do `_internal`. Como nada é descompactado na abertura, a janela aparece em **1,9–3,3 s** no mesmo teste.
+Artefato: a pasta `dist/word_to_markdown1.6.1_onedir/` — **105,2 MB** (105.165.388 bytes, 1.039 arquivos), com `word_to_markdown1.6.1_onedir.exe` e a subpasta `_internal`. É distribuída comprimida como `dist/word_to_markdown1.6.1_onedir.rar` (**49,0 MB** / 48.990.814 bytes): extraia e execute o `.exe` **de dentro da pasta**, sem separá-lo do `_internal`. Como nada é descompactado na abertura, a janela aparece em **1,9–3,3 s** no mesmo teste.
 
-O `.spec` de cada variante (`word_to_markdown1.4.2.spec` e `word_to_markdown1.4.2_onedir.spec`) fica versionado junto do código, para reproduzir exatamente o mesmo empacotamento.
+O `.spec` de cada variante (`word_to_markdown1.6.1.spec` e `word_to_markdown1.6.1_onedir.spec`) fica versionado junto do código, para reproduzir exatamente o mesmo empacotamento.
 
-Os `--exclude-module` não são cosméticos: se o Python onde o build roda tiver `scipy`/`numpy` instalados, o PyInstaller os arrasta para dentro do executável mesmo sem o aplicativo usá-los, e o binário salta de 55,4 MB para 95,4 MB. Os dois `.spec` já trazem esses `excludes`.
+Os `--exclude-module` não são cosméticos: se o Python onde o build roda tiver `scipy`/`numpy` instalados, o PyInstaller os arrasta para dentro do executável mesmo sem o aplicativo usá-los, e o binário quase dobra de tamanho (na 1.4.x, 55 MB viravam 95 MB). Os dois `.spec` já trazem esses `excludes`.
 
 ### Reusing the JATS engine in another project
 
@@ -116,16 +165,44 @@ Copy that single file into the target project and install only the extraction li
 pip install mammoth markdownify beautifulsoup4 pdfplumber odfpy striprtf
 ```
 
-It was extracted line by line from the application (v1.4.2), so for the same input both produce byte-identical XML. The `conversion-tool` entry in `<custom-meta-group>` keeps recording `word_to_markdown.py v1.4.2`; edit that one line of the module if you prefer your own tool name.
+The application imports **all** of its conversion code from this module (v1.6.1), so the two can no longer drift apart: for the same input they produce byte-identical XML. Useful options:
+
+```python
+convert_to_jats("arquivo.docx", out_dir, conversion_date="2025-06-01")  # data fixa = saída reproduzível
+convert_to_jats("arquivo.docx", out_dir, overwrite=False)              # grava 'arquivo (1).xml'
+convert_to_jats("escaneado.pdf", out_dir, ocr=False)                  # sem OCR
+```
+
+The `conversion-tool` entry in `<custom-meta-group>` keeps recording `word_to_markdown.py v1.6.1`; edit that one line of the module if you prefer your own tool name.
 
 ## 📦 Dependencies
 
 If you prefer to install dependencies manually beforehand, run:
 ```bash
-pip install mammoth markdownify pdfplumber odfpy striprtf beautifulsoup4 customtkinter
+pip install mammoth markdownify pdfplumber odfpy striprtf beautifulsoup4 customtkinter tkinterdnd2
 ```
 
+`tkinterdnd2` is optional: it only enables drag and drop in the window (the interface works without it). The JATS engine itself needs only `mammoth`, `markdownify`, `beautifulsoup4`, `pdfplumber` and `odfpy`.
+
 ## 📝 Changelog
+
+### [1.6.1]
+- **Fix:** running the compiled `.exe` from the command line crashed with `UnicodeEncodeError: 'charmap' codec can't encode character '\u2705'` **after** the file had already been written (a windowed build has no UTF-8 console, so `print("✅ … → …")` failed and the process exited with 1). CLI output is now plain ASCII (`OK arquivo -> destino`, `ERRO arquivo: motivo`) and falls back to ASCII when the code page cannot represent the text; when there is no console at all, nothing is printed and the conversion continues.
+- **One engine.** The application now imports its conversion code from `jats_converter.py` instead of keeping a copy: ~69 duplicated definitions (~1,200 lines) were removed, so app and module can no longer produce different results.
+- **Command line:** passing files converts and exits (`--to md|jats`, `--out`, `--no-ocr`, `--no-overwrite`, `--date`, `--list-formats`, `--version`, exit codes 0/1/2); no arguments still opens the window.
+- **GUI:** drag and drop, a "don't overwrite existing files" switch (writes `nome (1).md`), a queue that is restored on the next run (`%APPDATA%\WordToMarkdown\estado.json`), and an "About" box showing versions and whether OCR and drag and drop are available.
+- **`.ods` and `.odp` really convert:** a spreadsheet becomes a Markdown table per sheet (and `table-wrap` in JATS), a presentation becomes one heading and body per slide. Both used to crash with `AttributeError: 'OpenDocument' object has no attribute 'text'`.
+- **Legacy `.doc`** goes through LibreOffice when installed; otherwise it is refused with an explanation instead of `BadZipFile`.
+- **Empty output is never written:** a document that yields no text, or a destination that cannot be written, produces a clear message and no file (both outputs).
+- **Reproducible JATS:** `conversion_date` / `--date` / `SOURCE_DATE_EPOCH` fix the `conversion-date`, so the same input gives the same bytes.
+- **PDF fidelity:** tables drawn with ruling lines become real tables (no duplicated cell text) and two-column pages are read column by column; numbered lists in plain text are recognised.
+- **Encoding:** RTF honours its `\ansicpg` (cp1252, UTF-8, …), and a missing destination folder now reports the folder instead of blaming a locked file.
+- Verified: `1120.docx` still byte-identical (71,330 B); the scanned decree converts through OCR (33,056 B Markdown, 36,819 B XML); `.ods`, `.odp`, legacy `.doc`, empty spreadsheet, table/column PDFs, cp1252/UTF-8 RTF, `--date` and the real GUI were exercised.
+
+### [1.5.0]
+- **Scanned PDFs are converted instead of refused.** When a PDF has no text layer, each page is rendered at ~200 dpi (`pypdfium2`, already a `pdfplumber` dependency) and read with the OCR engine built into Windows (`Windows.Media.Ocr`): nothing to install, nothing added to the executable. The 11-page `Decreto nº 12.651-2025.pdf` now produces 33,056 bytes of Markdown in ~12 s, where the old binary wrote a 0-byte file.
+- Paragraph breaks are rebuilt from the vertical spacing of the recognised lines, and the JATS output stays byte-identical between the application and `jats_converter.py`.
+- If the OCR engine is unavailable or the scan yields no text, the file is refused with the OCR hint and **no file is written**.
 
 ### [1.4.2]
 - **The empty `.md` came from an old binary, not from the current code.** `Decreto nº 12.651-2025.pdf` has 11 image-only pages (3,998,552 bytes, no `/Font` anywhere). The 1.4.0 executable spent ~53 s extracting it and then reported success while writing a **0-byte** `.md` — the text-layer check that refuses such files only exists since 1.4.1. Extracting the script embedded in each `.exe` proved it: `word_to_markdown1.4.0.exe` (88,092 bytes) contains neither `_pdf_has_text_layer` nor `PdfWithoutTextError`, while the 1.4.1/1.4.2 builds (92,486/92,629 bytes) contain both.
