@@ -6,6 +6,18 @@ Este projeto segue [Versionamento Semântico](https://semver.org/lang/pt-BR/) �
 
 ---
 
+## [1.6.2] — 2026-12-06
+
+### Corrigido
+- **A fila restaurada esquecia o que já havia sido convertido.** O `estado.json` guardava só os caminhos dos arquivos, o destino, o formato e a opção de sobrescrever; os estados por arquivo (`✅` convertido, `❌` erro) ficavam só em memória e voltavam todos como `⏳ aguardando` na abertura seguinte — parecia que a conversão não tinha acontecido. Agora o estado de cada arquivo é gravado junto com o formato em que foi obtido, e a fila restaurada volta com os mesmos ícones.
+- O estado é gravado **ao fim de cada lote**, e não só ao fechar a janela, então a fila já abre marcada como convertida mesmo que o aplicativo seja encerrado de forma abrupta.
+- O estado guardado vale para o formato de saída em que foi obtido: um arquivo convertido em Markdown continua `✅` ao reabrir em Markdown, mas trocar para JATS XML volta os arquivos para a fila (o `.xml` ainda precisa ser gerado).
+
+### Verificado
+- Teste de interface com `mainloop` real, em `%APPDATA%` isolado: sessão 1 converte `1120.docx`, grava `1120.md` e o `estado.json` com `"estado": "ok"` e `"formato": "Markdown"`; sessão 2 reabre com o arquivo `✅`, **nada pendente de reconversão**, e volta a `⏳ aguardando` ao trocar para JATS XML.
+
+---
+
 ## [1.6.1] — 2026-12-04
 
 ### Corrigido

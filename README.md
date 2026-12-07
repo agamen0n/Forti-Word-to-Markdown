@@ -12,7 +12,7 @@ A Python GUI application that converts multiple document formats into clean **Ma
   - OpenDocument (`.odt`, `.ods`, `.odp`)
   - Rich Text Format (`.rtf`)
 - **Scanned PDFs (OCR):** PDFs without a text layer are read with the OCR engine built into Windows — no extra installation, nothing added to the executable.
-- **Modern GUI:** Clean, dark-mode graphical user interface built with `CustomTkinter`, with **drag and drop**, a **"don't overwrite existing files"** switch, and a queue that survives closing the window (files, destination, format and the overwrite setting come back on the next run).
+- **Modern GUI:** Clean, dark-mode graphical user interface built with `CustomTkinter`, with **drag and drop**, a **"don't overwrite existing files"** switch, and a queue that survives closing the window (files, destination, format, the overwrite setting and which files were already converted all come back on the next run).
 - **Command line:** when you pass files, the same script converts from the terminal and exits — for scripts and batch jobs.
 - **Never an empty file:** if a document yields no text (or the destination cannot be written), the file is refused with an explanation and **nothing is created** — in both outputs.
 - **Auto Dependency Management:** Automatically installs missing Python packages on the first run.
@@ -118,7 +118,7 @@ python jats_converter.py --out saida --date 2025-06-01 relatorio.docx
 
 ### Executável (Windows)
 
-Os executáveis de distribuição são gerados com **PyInstaller** a partir do mesmo código, sem console e com o ícone `icone.ico`, em duas variantes. Ambas rodam sem Python instalado e trazem todas as dependências embutidas. O título da janela mostra a versão em execução (`Documento → Markdown Converter v1.6.1`), para não haver dúvida sobre qual binário está aberto.
+Os executáveis de distribuição são gerados com **PyInstaller** a partir do mesmo código, sem console e com o ícone `icone.ico`, em duas variantes. Ambas rodam sem Python instalado e trazem todas as dependências embutidas. O título da janela mostra a versão em execução (`Documento → Markdown Converter v1.6.2`), para não haver dúvida sobre qual binário está aberto.
 
 #### onefile — um único arquivo `.exe`
 
@@ -127,10 +127,10 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed --icon icone.ico 
   --exclude-module scipy --exclude-module numpy \
   --exclude-module psutil --exclude-module yaml \
   --collect-all tkinterdnd2 \
-  --name word_to_markdown1.6.1 word_to_markdown.py
+  --name word_to_markdown1.6.2 word_to_markdown.py
 ```
 
-Artefato: `dist/word_to_markdown1.6.1.exe` — **56,9 MB** (56.857.994 bytes), um arquivo só, fácil de copiar. A cada abertura ele descompacta o conteúdo no `%TEMP%`, o que custa tempo: com este mesmo empacotamento, **9,0–19,7 s** até a janela aparecer (3 aberturas medidas na 1.5.0). Os ~1,4 MB a mais em relação à 1.5.0 são o `tkinterdnd2` (arrastar e soltar), com os binários `tkdnd` de cada sistema.
+Artefato: `dist/word_to_markdown1.6.2.exe` — **56,9 MB** (56.858.889 bytes), um arquivo só, fácil de copiar. A cada abertura ele descompacta o conteúdo no `%TEMP%`, o que custa tempo: com este mesmo empacotamento, **9,0–19,7 s** até a janela aparecer (3 aberturas medidas na 1.5.0). Os ~1,4 MB a mais em relação à 1.5.0 são o `tkinterdnd2` (arrastar e soltar), com os binários `tkdnd` de cada sistema.
 
 #### onedir — pasta com `_internal`
 
@@ -139,12 +139,12 @@ python -m PyInstaller --noconfirm --clean --onedir --windowed --icon icone.ico \
   --exclude-module scipy --exclude-module numpy \
   --exclude-module psutil --exclude-module yaml \
   --collect-all tkinterdnd2 \
-  --name word_to_markdown1.6.1_onedir word_to_markdown.py
+  --name word_to_markdown1.6.2_onedir word_to_markdown.py
 ```
 
-Artefato: a pasta `dist/word_to_markdown1.6.1_onedir/` — **105,2 MB** (105.165.388 bytes, 1.039 arquivos), com `word_to_markdown1.6.1_onedir.exe` e a subpasta `_internal`. É distribuída comprimida como `dist/word_to_markdown1.6.1_onedir.rar` (**49,0 MB** / 48.990.814 bytes): extraia e execute o `.exe` **de dentro da pasta**, sem separá-lo do `_internal`. Como nada é descompactado na abertura, a janela aparece em **1,9–3,3 s** no mesmo teste.
+Artefato: a pasta `dist/word_to_markdown1.6.2_onedir/` — **105,2 MB** (105.166.165 bytes, 1.039 arquivos), com `word_to_markdown1.6.2_onedir.exe` e a subpasta `_internal`. É distribuída comprimida como `dist/word_to_markdown1.6.2_onedir.rar` (**49,0 MB** / 48.989.177 bytes): extraia e execute o `.exe` **de dentro da pasta**, sem separá-lo do `_internal`. Como nada é descompactado na abertura, a janela aparece em **1,9–3,3 s** no mesmo teste.
 
-O `.spec` de cada variante (`word_to_markdown1.6.1.spec` e `word_to_markdown1.6.1_onedir.spec`) fica versionado junto do código, para reproduzir exatamente o mesmo empacotamento.
+O `.spec` de cada variante (`word_to_markdown1.6.2.spec` e `word_to_markdown1.6.2_onedir.spec`) fica versionado junto do código, para reproduzir exatamente o mesmo empacotamento.
 
 Os `--exclude-module` não são cosméticos: se o Python onde o build roda tiver `scipy`/`numpy` instalados, o PyInstaller os arrasta para dentro do executável mesmo sem o aplicativo usá-los, e o binário quase dobra de tamanho (na 1.4.x, 55 MB viravam 95 MB). Os dois `.spec` já trazem esses `excludes`.
 
@@ -165,7 +165,7 @@ Copy that single file into the target project and install only the extraction li
 pip install mammoth markdownify beautifulsoup4 pdfplumber odfpy striprtf
 ```
 
-The application imports **all** of its conversion code from this module (v1.6.1), so the two can no longer drift apart: for the same input they produce byte-identical XML. Useful options:
+The application imports **all** of its conversion code from this module (v1.6.2), so the two can no longer drift apart: for the same input they produce byte-identical XML. Useful options:
 
 ```python
 convert_to_jats("arquivo.docx", out_dir, conversion_date="2025-06-01")  # data fixa = saída reproduzível
@@ -173,7 +173,7 @@ convert_to_jats("arquivo.docx", out_dir, overwrite=False)              # grava '
 convert_to_jats("escaneado.pdf", out_dir, ocr=False)                  # sem OCR
 ```
 
-The `conversion-tool` entry in `<custom-meta-group>` keeps recording `word_to_markdown.py v1.6.1`; edit that one line of the module if you prefer your own tool name.
+The `conversion-tool` entry in `<custom-meta-group>` keeps recording `word_to_markdown.py v1.6.2`; edit that one line of the module if you prefer your own tool name.
 
 ## 📦 Dependencies
 
@@ -185,6 +185,10 @@ pip install mammoth markdownify pdfplumber odfpy striprtf beautifulsoup4 customt
 `tkinterdnd2` is optional: it only enables drag and drop in the window (the interface works without it). The JATS engine itself needs only `mammoth`, `markdownify`, `beautifulsoup4`, `pdfplumber` and `odfpy`.
 
 ## 📝 Changelog
+
+### [1.6.2]
+- **Fix:** a restored queue forgot what had already been converted. `estado.json` kept the paths, destination, format and overwrite setting, but the per-file states (`✅` done, `❌` error) lived only in memory, so every file came back as `⏳ waiting` on the next run and the list looked unconverted. Each file's state is now saved together with the output format it was obtained in, and the restored queue shows the same icons. The state is written **at the end of every batch** as well as on close, so the queue is already marked as converted even if the window is closed abruptly. Switching the output format still re-arms the whole queue, so the same documents can be produced as `.md` and `.xml`.
+- **Verified** with a real GUI `mainloop` and an isolated `%APPDATA%`: session 1 converts `1120.docx` and saves `"estado": "ok"` / `"formato": "Markdown"`; session 2 reopens with the file `✅`, nothing pending, and back to `⏳` after switching to JATS XML.
 
 ### [1.6.1]
 - **Fix:** running the compiled `.exe` from the command line crashed with `UnicodeEncodeError: 'charmap' codec can't encode character '\u2705'` **after** the file had already been written (a windowed build has no UTF-8 console, so `print("✅ … → …")` failed and the process exited with 1). CLI output is now plain ASCII (`OK arquivo -> destino`, `ERRO arquivo: motivo`) and falls back to ASCII when the code page cannot represent the text; when there is no console at all, nothing is printed and the conversion continues.
